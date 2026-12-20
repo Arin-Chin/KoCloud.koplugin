@@ -23,6 +23,8 @@ local lfs = require("libs/libkoreader-lfs")
 local UIManager = require("ui/uimanager")
 local DocSettings = require("docsettings")
 local DataLoader = require("dataloader")
+local T = require("ffi/util").template
+local _ = require("gettext")
 
 local sync_ok, SyncService = pcall(require, "frontend/apps/cloudstorage/syncservice")
 local json_ok, rapidjson = pcall(require, "rapidjson")
@@ -819,7 +821,6 @@ function Sync.startJob(channel, silent, books_override)
     j.started_at = os.time()
     j.finished_at = nil
 
-    local fn = channel == "progress" and Sync.syncBookProgress or Sync.syncBook
     local i = 0
     local step
     step = function()
@@ -834,11 +835,30 @@ function Sync.startJob(channel, silent, books_override)
             j.running = false
             j.current = ""
             j.finished_at = os.time()
+            -- One summary notification instead of a toast per book (the
+            -- per-book toasts repainted the screen on every file).
+            if not silent and (j.ok + j.failed) > 0 then
+                local Notification = require("ui/widget/notification")
+                UIManager:show(Notification:new{
+                    text = T(_("KoCloud: synced %1 of %2 books (%3 failed)"),
+                        j.ok, j.total, j.failed),
+                    timeout = 3,
+                })
+            end
             return
         end
         local book = books[i]
         j.current = book.title or ""
-        local okp, ok, err = pcall(fn, book.file, nil, { silent = true })
+        -- Signature differs per channel: syncBook(doc, live_annotations, opts)
+        -- vs syncBookProgress(doc, opts). Passing the annotation signature to
+        -- the progress channel silently dropped `opts`, so silent was lost and
+        -- every book popped a "Successfully synchronized." toast.
+        local okp, ok, err
+        if channel == "progress" then
+            okp, ok, err = pcall(Sync.syncBookProgress, book.file, { silent = true })
+        else
+            okp, ok, err = pcall(Sync.syncBook, book.file, nil, { silent = true })
+        end
         if not okp then
             j.failed = j.failed + 1
             if #j.errors < 5 then
