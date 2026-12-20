@@ -147,6 +147,13 @@ function KoCloud:onDispatcherRegisterActions()
         help = _("Sync every annotated book with the cloud."),
         general = true,
     })
+    Dispatcher:registerAction("kocloud_quick_sync", {
+        category = "none",
+        event = "KoCloudQuickSync",
+        title = _("KoCloud: One-tap sync"),
+        help = _("Run the one-tap sync preset."),
+        general = true,
+    })
     Dispatcher:registerAction("kocloud_sync_all_progress", {
         category = "none",
         event = "KoCloudSyncAllProgress",
@@ -166,6 +173,10 @@ end
 
 function KoCloud:onKoCloudSyncAllAnnotations()
     self:dispatcherSync("annotations", "all")
+end
+
+function KoCloud:onKoCloudQuickSync()
+    self:quickSync()
 end
 
 function KoCloud:onKoCloudSyncAllProgress()

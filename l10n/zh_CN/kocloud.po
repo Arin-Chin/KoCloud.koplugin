@@ -306,3 +306,11 @@ msgstr "KoCloud：已同步 %1 本书，%2 本失败。"
 #: main.lua
 msgid "KoCloud: current book synced."
 msgstr "KoCloud：当前书籍已同步。"
+
+#: main.lua
+msgid "KoCloud: One-tap sync"
+msgstr "KoCloud：一键同步"
+
+#: main.lua
+msgid "Run the one-tap sync preset."
+msgstr "按一键同步预设执行同步。"
