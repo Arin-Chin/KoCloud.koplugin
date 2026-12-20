@@ -23,8 +23,6 @@ local lfs = require("libs/libkoreader-lfs")
 local UIManager = require("ui/uimanager")
 local DocSettings = require("docsettings")
 local DataLoader = require("dataloader")
-local T = require("ffi/util").template
-local _ = require("gettext")
 
 local sync_ok, SyncService = pcall(require, "frontend/apps/cloudstorage/syncservice")
 local json_ok, rapidjson = pcall(require, "rapidjson")
@@ -803,7 +801,7 @@ end
 -- Start a job stepping through books on the UI loop (per-channel runner).
 -- channel: "annotations" | "progress". live/sidecar opts only used for the
 -- single-book "current" action, so batch jobs pass nil and sync closed books.
-function Sync.startJob(channel, silent, books_override)
+function Sync.startJob(channel, _silent, books_override)
     if Sync.isBusy() then return false end
     local books = books_override or books_with_metadata()
     local j = Sync.job
@@ -835,16 +833,10 @@ function Sync.startJob(channel, silent, books_override)
             j.running = false
             j.current = ""
             j.finished_at = os.time()
-            -- One summary notification instead of a toast per book (the
-            -- per-book toasts repainted the screen on every file).
-            if not silent and (j.ok + j.failed) > 0 then
-                local Notification = require("ui/widget/notification")
-                UIManager:show(Notification:new{
-                    text = T(_("KoCloud: synced %1 of %2 books (%3 failed)"),
-                        j.ok, j.total, j.failed),
-                    timeout = 3,
-                })
-            end
+            -- Batch sync stays silent: any end-of-job toast repainted the
+            -- whole screen (visible as a refresh/shift on e-ink), and a
+            -- per-book toast was worse still. Progress lives in the job
+            -- status (web Cloud page / logs) instead.
             return
         end
         local book = books[i]

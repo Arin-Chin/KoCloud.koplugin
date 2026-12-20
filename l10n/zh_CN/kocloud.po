@@ -294,6 +294,3 @@ msgstr "关于"
 
 #: main.lua
 
-#: sync.lua
-msgid "KoCloud: synced %1 of %2 books (%3 failed)"
-msgstr "KoCloud：已同步 %1/%2 本书（%3 本失败）"
