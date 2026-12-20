@@ -600,7 +600,7 @@ function KoCloud:quickSync()
         })
         return
     end
-    Sync.runQuickPlan(plan)
+    Sync.runQuickPlan(plan, false)
 end
 
 -- Pop a choice dialog (current vs all) then run that scope on one channel.

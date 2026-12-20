@@ -23,6 +23,8 @@ local lfs = require("libs/libkoreader-lfs")
 local UIManager = require("ui/uimanager")
 local DocSettings = require("docsettings")
 local DataLoader = require("dataloader")
+local T = require("ffi/util").template
+local _ = require("gettext")
 
 -- Core SyncService.sync shows a "Successfully synchronized." Notification on every
 -- successful call regardless of its is_silent flag (only the failure message is
@@ -812,9 +814,11 @@ end
 
 -- Serial runner: executes a quick plan one job at a time, waiting for the
 -- previous job to clear the busy flag before starting the next.
-function Sync.runQuickPlan(plan)
+-- silent=true (default) suppresses the per-job summary toast (web/API use).
+function Sync.runQuickPlan(plan, silent)
     if not plan or #plan == 0 then return false end
     if Sync.isBusy() then return false end
+    local quiet = silent ~= false
     local idx = 0
     local function runNext()
         if Sync.isBusy() then
@@ -824,7 +828,7 @@ function Sync.runQuickPlan(plan)
         idx = idx + 1
         if idx > #plan then return end
         local t = plan[idx]
-        Sync.startJob(t.channel, true, t.books)
+        Sync.startJob(t.channel, quiet, t.books)
         UIManager:scheduleIn(0.5, runNext)
     end
     runNext()
@@ -866,10 +870,19 @@ function Sync.startJob(channel, _silent, books_override)
             j.running = false
             j.current = ""
             j.finished_at = os.time()
-            -- Batch sync stays silent: any end-of-job toast repainted the
-            -- whole screen (visible as a refresh/shift on e-ink), and a
-            -- per-book toast was worse still. Progress lives in the job
-            -- status (web Cloud page / logs) instead.
+            -- One summary toast at the end of a non-silent batch. Per-book
+            -- toasts are suppressed (core syncservice shows its success
+            -- Notification unconditionally), so this is the only popup.
+            if not _silent and (j.ok + j.failed) > 0 then
+                local Notification = require("ui/widget/notification")
+                local text
+                if j.failed == 0 then
+                    text = T(_("KoCloud: synced %1 books."), j.ok)
+                else
+                    text = T(_("KoCloud: synced %1 books, %2 failed."), j.ok, j.failed)
+                end
+                UIManager:show(Notification:new{ text = text, timeout = 3 })
+            end
             return
         end
         local book = books[i]
