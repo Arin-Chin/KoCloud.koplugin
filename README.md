@@ -180,7 +180,7 @@ pushes it through the annotation channel's cloud account:
 - **Author**: ArinChin (maintainer; originally forked from YuchenLi's kodashboard)
 - **Repository**: [github.com/Arin-Chin/KoCloud.koplugin](https://github.com/Arin-Chin/KoCloud.koplugin)
 - **License**: MIT
-- **Version**: 1.1.0
+- **Version**: 1.0.2
 
 ## 🗂️ Sync identity (read first)
 
@@ -209,7 +209,7 @@ Other notes:
 ---
 ---
 
-## 🧪 Manual Test Checklist — v1.1.0 (post-audit fixes)
+## 🧪 Manual Test Checklist — v1.0.2
 
 Run after deploying a build that includes the audit fixes. KOReader ≥ v2026.07,
 two devices recommended for sync tests. Logs: `crash.log` on the device

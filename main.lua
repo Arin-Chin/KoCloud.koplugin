@@ -81,7 +81,7 @@ end
 -- would reload forever. The flag must survive across instances.
 local kocloud_reloading = false
 
-local KOClOUD_VERSION = "1.1.0"
+local KOClOUD_VERSION = "1.0.2"
 
 local KoCloud = WidgetContainer:extend{
     name = "KoCloud",
