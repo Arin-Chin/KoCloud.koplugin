@@ -122,10 +122,17 @@ end
 
 -- Make KoCloud actions available to KOReader's own action system
 -- (gesture actions / menu “edit actions” lists), like other plugins.
--- Four actions mirror the two channels' manual entries: current-book and
--- sync-all for annotations and for reading progress.
+-- One-tap sync first, then the per-channel manual entries (current-book and
+-- sync-all for annotations and for reading progress).
 function KoCloud:onDispatcherRegisterActions()
     local Dispatcher = require("dispatcher")
+    Dispatcher:registerAction("kocloud_quick_sync", {
+        category = "none",
+        event = "KoCloudQuickSync",
+        title = _("KoCloud: One-tap sync"),
+        help = _("Run the one-tap sync preset."),
+        general = true,
+    })
     Dispatcher:registerAction("kocloud_sync_current_annotations", {
         category = "none",
         event = "KoCloudSyncCurrentAnnotations",
@@ -145,13 +152,6 @@ function KoCloud:onDispatcherRegisterActions()
         event = "KoCloudSyncAllAnnotations",
         title = _("KoCloud: Sync all books now (annotations)"),
         help = _("Sync every annotated book with the cloud."),
-        general = true,
-    })
-    Dispatcher:registerAction("kocloud_quick_sync", {
-        category = "none",
-        event = "KoCloudQuickSync",
-        title = _("KoCloud: One-tap sync"),
-        help = _("Run the one-tap sync preset."),
         general = true,
     })
     Dispatcher:registerAction("kocloud_sync_all_progress", {
