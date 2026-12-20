@@ -231,3 +231,59 @@ msgstr "将每一本有标注的书籍同步到云端。"
 #: main.lua
 msgid "Sync every book's reading progress with the cloud."
 msgstr "将每一本书的阅读进度同步到云端。"
+
+#: main.lua
+msgid "Dashboard server: not running"
+msgstr "仪表盘服务器：未运行"
+
+#: main.lua
+msgid "Dashboard server: http://%1:%2"
+msgstr "仪表盘服务器：http://%1:%2"
+
+#: main.lua
+msgid "Dashboard server: listening on port %1"
+msgstr "仪表盘服务器：正在监听端口 %1"
+
+#: main.lua
+msgid "One-tap sync"
+msgstr "一键同步"
+
+#: main.lua
+msgid "Sync annotations"
+msgstr "同步标注"
+
+#: main.lua
+msgid "Sync reading progress"
+msgstr "同步阅读进度"
+
+#: main.lua
+msgid "Settings"
+msgstr "设置"
+
+#: main.lua
+msgid "Version: KoCloud v%1"
+msgstr "版本信息：KoCloud v%1"
+
+#: main.lua
+msgid "One-tap sync settings"
+msgstr "一键同步设置"
+
+#: main.lua
+msgid "Annotation sync settings"
+msgstr "标注同步设置"
+
+#: main.lua
+msgid "Progress sync settings"
+msgstr "阅读进度同步设置"
+
+#: main.lua
+msgid "Dashboard port: %1"
+msgstr "仪表盘端口：%1"
+
+#: main.lua
+msgid "Sync all books"
+msgstr "同步所有书籍"
+
+#: main.lua
+msgid "KoCloud: one-tap sync has nothing to do. Check its settings."
+msgstr "KoCloud：一键同步没有可执行项，请检查其设置。"

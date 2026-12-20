@@ -25,6 +25,8 @@ const I18N = {
   'Highlights': '摘录',
   'Cloud': '云同步',
   'Cloud sync': '云端同步',
+  'One-tap sync': '一键同步',
+  'One-tap sync has nothing to do': '一键同步没有可执行项',
   'Progress sync': '阅读进度同步',
   'progress': '进度同步',
   'Use later progress': '冲突时采用：靠后进度',
@@ -2645,6 +2647,22 @@ async function startCloudCurrent(channel) {
   }
 }
 
+async function startCloudQuick() {
+  const btn = document.getElementById('cloudQuickBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiNoCachePost('cloud/quick');
+    if (res && res.ok === false && res.error === 'nothing to sync') {
+      window.alert(t('One-tap sync has nothing to do'));
+    }
+    renderCloud();
+    pollCloudActivity();
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    window.alert(t('Cloud sync failed: %1', e && e.message ? e.message : String(e)));
+  }
+}
+
 async function setCloudConflict(value) {
   try {
     await apiNoCachePost('cloud/progress/conflict', { value });
@@ -2667,6 +2685,9 @@ async function renderCloud() {
           <div class="eyebrow">${t('Cloud sync')}</div>
           <h2 class="cloud-intro-title">${t('Your annotations, in the cloud.')}</h2>
           <p class="hero-sub">${t('Push and pull highlights and notes with your WebDAV or Dropbox.')}</p>
+          <div class="cloud-actions-row">
+            <button class="ghost-btn" id="cloudQuickBtn" ${(!(status && status.busy)) ? '' : 'disabled'} title="${t('One-tap sync')}">${icon('cloud', 15)} ${t('One-tap sync')}</button>
+          </div>
         </section>
         <article class="panel cloud-storage-card">
           <div class="section-head">
@@ -2740,6 +2761,7 @@ async function renderCloud() {
     </div>`;
 
   if (cloudToken !== renderToken) return; // stale render (still poll if started)
+  document.getElementById('cloudQuickBtn')?.addEventListener('click', startCloudQuick);
   document.getElementById('cloudCurrentBtn')?.addEventListener('click', () => startCloudCurrent('annotations'));
   document.getElementById('cloudSyncBtn')?.addEventListener('click', startCloudSync);
   document.getElementById('cloudBackupBtn')?.addEventListener('click', () => startCloudCover('backup'));

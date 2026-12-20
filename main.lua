@@ -81,6 +81,8 @@ end
 -- would reload forever. The flag must survive across instances.
 local kocloud_reloading = false
 
+local KOClOUD_VERSION = "1.1.0"
+
 local KoCloud = WidgetContainer:extend{
     name = "KoCloud",
     is_doc_only = false,
@@ -318,12 +320,60 @@ function KoCloud:showQRCode()
     })
 end
 
+function KoCloud:dashboardStatusText()
+    if not self:isRunning() then
+        return _("Dashboard server: not running")
+    end
+    local ip = self:getIP()
+    if ip then
+        return T(_("Dashboard server: http://%1:%2"), ip, self.port)
+    end
+    return T(_("Dashboard server: listening on port %1"), self.port)
+end
+
+function KoCloud:portDialog(touchmenu_instance)
+    local InputDialog = require("ui/widget/inputdialog")
+    local InfoMessage = require("ui/widget/infomessage")
+    local port_dialog
+    port_dialog = InputDialog:new{
+        title = _("Set custom port"),
+        input = self.port,
+        input_type = "number",
+        buttons = {{
+            {
+                text = _("Cancel"),
+                id = "close",
+                callback = function() UIManager:close(port_dialog) end,
+            },
+            {
+                text = _("Save"),
+                is_enter_default = true,
+                callback = function()
+                    local new_port = port_dialog:getInputText()
+                    UIManager:close(port_dialog)
+                    local n = tonumber(new_port)
+                    if n and n >= 1 and n <= 65535 and n == math.floor(n) then
+                        self.port = tostring(n)
+                        G_reader_settings:saveSetting("kodashboard_port", self.port)
+                    else
+                        UIManager:show(InfoMessage:new{
+                            text = _("Invalid port. Use an integer between 1 and 65535."),
+                            timeout = 3,
+                        })
+                    end
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                end,
+            },
+        }},
+    }
+    UIManager:show(port_dialog)
+end
+
 function KoCloud:addToMainMenu(menu_items)
     menu_items.kocloud = {
         text = _("KoCloud"),
         sorting_hint = "tools",
         sub_item_table = {
-            -- Server (dashboard) controls
             {
                 text_func = function()
                     if self:isRunning() then
@@ -334,14 +384,8 @@ function KoCloud:addToMainMenu(menu_items)
                 end,
                 keep_menu_open = true,
                 callback = function(touchmenu_instance)
-                    if self:isRunning() then
-                        self:stop()
-                    else
-                        self:start()
-                    end
-                    if touchmenu_instance then
-                        touchmenu_instance:updateItems()
-                    end
+                    if self:isRunning() then self:stop() else self:start() end
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
                 end,
             },
             {
@@ -354,174 +398,223 @@ function KoCloud:addToMainMenu(menu_items)
                 keep_menu_open = true,
                 callback = function(touchmenu_instance)
                     self:showQRCode()
-                    if touchmenu_instance then
-                        touchmenu_instance:updateItems()
-                    end
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
                 end,
             },
             {
-                text_func = function()
-                    if self:isRunning() then
-                        local ip = self:getIP()
-                        if ip then
-                            return T(_("Open http://%1:%2"), ip, self.port)
-                        end
-                        return T(_("Listening on port %1"), self.port)
-                    else
-                        return _("Not running")
-                    end
-                end,
+                text_func = function() return self:dashboardStatusText() end,
                 enabled_func = function() return false end,
                 separator = true,
             },
             {
-                text_func = function()
-                    return T(_("Port: %1"), self.port)
-                end,
+                text = _("One-tap sync"),
+                keep_menu_open = true,
+                callback = function() self:quickSync() end,
+            },
+            {
+                text = _("Sync annotations"),
                 keep_menu_open = true,
                 callback = function(touchmenu_instance)
-                    local InputDialog = require("ui/widget/inputdialog")
-                    local port_dialog
-                    port_dialog = InputDialog:new{
-                        title = _("Set custom port"),
-                        input = self.port,
-                        input_type = "number",
-                        buttons = {{
-                            {
-                                text = _("Cancel"),
-                                id = "close",
-                                callback = function()
-                                    UIManager:close(port_dialog)
-                                end,
-                            },
-                            {
-                                text = _("Save"),
-                                is_enter_default = true,
-                                callback = function()
-                                    local new_port = port_dialog:getInputText()
-                                    UIManager:close(port_dialog)
-                                    local n = tonumber(new_port)
-                                    if n and n >= 1 and n <= 65535 and n == math.floor(n) then
-                                        self.port = tostring(n)
-                                        G_reader_settings:saveSetting("kodashboard_port", self.port)
-                                    else
-                                        local InfoMessage = require("ui/widget/infomessage")
-                                        UIManager:show(InfoMessage:new{
-                                            text = _("Invalid port. Use an integer between 1 and 65535."),
-                                            timeout = 3,
-                                        })
-                                    end
-                                    if touchmenu_instance then
-                                        touchmenu_instance:updateItems()
-                                    end
-                                end,
-                            },
-                        }},
-                    }
-                    UIManager:show(port_dialog)
+                    self:syncWithChoice(touchmenu_instance, "annotations")
                 end,
             },
-            -- Annotation sync channel
             {
-                text = _("Annotation sync"),
+                text = _("Sync reading progress"),
                 keep_menu_open = true,
-                sub_item_table = {
-                    self:cloudAccountItem("annotations"),
-                    {
-                        text = _("Sync current book"),
-                        enabled_func = function()
-                            return Sync.isConfigured() and not Sync.isBusy()
-                                and (self.document and self.document.file ~= nil)
-                        end,
-                        keep_menu_open = true,
-                        callback = function()
-                            self:syncCurrentBook("annotations", true)
-                        end,
-                    },
-                    {
-                        text = _("Sync all books now"),
-                        enabled_func = function()
-                            return Sync.isConfigured() and not Sync.isBusy()
-                        end,
-                        keep_menu_open = true,
-                        callback = function()
-                            Sync.startJob("annotations", false)
-                        end,
-                    },
-                    { separator = true },
-                    self:autoToggleItem("annotations", "open", _("Auto-sync on book open")),
-                    self:autoToggleItem("annotations", "close", _("Auto-sync on book close")),
-                    self:autoToggleItem("annotations", "resume", _("Auto-sync on resume")),
-                },
+                callback = function(touchmenu_instance)
+                    self:syncWithChoice(touchmenu_instance, "progress")
+                end,
             },
-            -- Reading progress sync channel
             {
-                text = _("Progress sync"),
+                text = _("Settings"),
                 keep_menu_open = true,
-                sub_item_table = {
-                    self:cloudAccountItem("progress"),
-                    {
-                        text = _("Conflict resolution: use later progress"),
-                        checked_func = function()
-                            return Sync.getProgressSettings().conflict ~= "earlier"
-                        end,
-                        keep_menu_open = true,
-                        callback = function(touchmenu_instance)
-                            local s = Sync.getProgressSettings()
-                            s.conflict = "later"
-                            Sync.saveProgressSettings(s)
-                            if touchmenu_instance then touchmenu_instance:updateItems() end
-                        end,
-                    },
-                    {
-                        text = _("Conflict resolution: use earlier progress"),
-                        checked_func = function()
-                            return Sync.getProgressSettings().conflict == "earlier"
-                        end,
-                        keep_menu_open = true,
-                        callback = function(touchmenu_instance)
-                            local s = Sync.getProgressSettings()
-                            s.conflict = "earlier"
-                            Sync.saveProgressSettings(s)
-                            if touchmenu_instance then touchmenu_instance:updateItems() end
-                        end,
-                    },
-                    { separator = true },
-                    {
-                        text = _("Sync current book"),
-                        enabled_func = function()
-                            return Sync.isProgressConfigured() and not Sync.isBusy()
-                                and (self.document and self.document.file ~= nil)
-                        end,
-                        keep_menu_open = true,
-                        callback = function()
-                            self:syncCurrentBook("progress", true)
-                        end,
-                    },
-                    {
-                        text = _("Sync all books now"),
-                        enabled_func = function()
-                            return Sync.isProgressConfigured() and not Sync.isBusy()
-                        end,
-                        keep_menu_open = true,
-                        callback = function()
-                            Sync.startJob("progress", false)
-                        end,
-                    },
-                    { separator = true },
-                    self:autoToggleItem("progress", "open", _("Auto-sync progress on book open")),
-                    self:autoToggleItem("progress", "close", _("Auto-sync progress on book close")),
-                    self:autoToggleItem("progress", "resume", _("Auto-sync progress on resume")),
-                },
+                sub_item_table = self:settingsSubmenu(),
             },
             {
                 text_func = function()
-                    return "KoCloud v1.0"
+                    return T(_("Version: KoCloud v%1"), KOClOUD_VERSION)
                 end,
                 enabled_func = function() return false end,
             },
         },
     }
+end
+
+-- "Settings" submenu, rebuilt per open so checked states stay fresh.
+function KoCloud:settingsSubmenu()
+    return {
+        {
+            text = _("One-tap sync settings"),
+            keep_menu_open = true,
+            sub_item_table = self:quickSettingsSubmenu(),
+        },
+        {
+            text = _("Annotation sync settings"),
+            keep_menu_open = true,
+            sub_item_table = {
+                self:cloudAccountItem("annotations"),
+                self:autoToggleItem("annotations", "open", _("Auto-sync on book open")),
+                self:autoToggleItem("annotations", "close", _("Auto-sync on book close")),
+                self:autoToggleItem("annotations", "resume", _("Auto-sync on resume")),
+            },
+        },
+        {
+            text = _("Progress sync settings"),
+            keep_menu_open = true,
+            sub_item_table = {
+                self:cloudAccountItem("progress"),
+                {
+                    text = _("Conflict resolution: use later progress"),
+                    checked_func = function() return Sync.getProgressSettings().conflict ~= "earlier" end,
+                    keep_menu_open = true,
+                    callback = function(touchmenu_instance)
+                        local s = Sync.getProgressSettings()
+                        s.conflict = "later"
+                        Sync.saveProgressSettings(s)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                },
+                {
+                    text = _("Conflict resolution: use earlier progress"),
+                    checked_func = function() return Sync.getProgressSettings().conflict == "earlier" end,
+                    keep_menu_open = true,
+                    callback = function(touchmenu_instance)
+                        local s = Sync.getProgressSettings()
+                        s.conflict = "earlier"
+                        Sync.saveProgressSettings(s)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                },
+                self:autoToggleItem("progress", "open", _("Auto-sync progress on book open")),
+                self:autoToggleItem("progress", "close", _("Auto-sync progress on book close")),
+                self:autoToggleItem("progress", "resume", _("Auto-sync progress on resume")),
+            },
+        },
+        {
+            text_func = function() return T(_("Dashboard port: %1"), self.port) end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance) self:portDialog(touchmenu_instance) end,
+        },
+    }
+end
+
+-- One-tap sync preset: enable toggle + scope radio per channel.
+function KoCloud:quickSettingsSubmenu()
+    local function channelBlock(channel, label)
+        return {
+            {
+                text = label,
+                checked_func = function() return Sync.getQuickSettings()[channel].enabled end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local q = Sync.getQuickSettings()
+                    q[channel].enabled = not q[channel].enabled
+                    Sync.saveQuickSettings(q)
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                end,
+            },
+            {
+                text = _("Sync current book"),
+                checked_func = function() return Sync.getQuickSettings()[channel].scope == "current" end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local q = Sync.getQuickSettings()
+                    q[channel].scope = "current"
+                    Sync.saveQuickSettings(q)
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                end,
+            },
+            {
+                text = _("Sync all books"),
+                checked_func = function() return Sync.getQuickSettings()[channel].scope == "all" end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local q = Sync.getQuickSettings()
+                    q[channel].scope = "all"
+                    Sync.saveQuickSettings(q)
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                end,
+            },
+        }
+    end
+    local out = {}
+    for _, v in ipairs(channelBlock("annotations", _("Annotation sync"))) do table.insert(out, v) end
+    table.insert(out, { separator = true })
+    for _, v in ipairs(channelBlock("progress", _("Progress sync"))) do table.insert(out, v) end
+    return out
+end
+
+-- One-tap sync: run the configured channels/scopes. Live (open) books sync
+-- immediately; "all" and latest-book "current" jobs are serialized.
+function KoCloud:quickSync()
+    local InfoMessage = require("ui/widget/infomessage")
+    if Sync.isBusy() then
+        UIManager:show(InfoMessage:new{ text = _("KoCloud: a sync is already running."), timeout = 2 })
+        return
+    end
+    local q = Sync.getQuickSettings()
+    local live = {}
+    local function markLive(channel)
+        if q[channel].enabled and q[channel].scope == "current"
+            and self.document and self.document.file
+            and (channel == "progress" and Sync.isProgressConfigured()
+                or channel == "annotations" and Sync.isConfigured()) then
+            live[channel] = true
+        end
+    end
+    markLive("annotations")
+    markLive("progress")
+    for channel, _ in pairs(live) do
+        self:syncCurrentBook(channel, true)
+    end
+    local plan = Sync.quickPlan(live)
+    if next(live) == nil and #plan == 0 then
+        UIManager:show(InfoMessage:new{
+            text = _("KoCloud: one-tap sync has nothing to do. Check its settings."),
+            timeout = 3,
+        })
+        return
+    end
+    Sync.runQuickPlan(plan)
+end
+
+-- Pop a choice dialog (current vs all) then run that scope on one channel.
+function KoCloud:syncWithChoice(touchmenu_instance, channel)
+    local InfoMessage = require("ui/widget/infomessage")
+    local configured = channel == "progress" and Sync.isProgressConfigured() or Sync.isConfigured()
+    if not configured then
+        UIManager:show(InfoMessage:new{
+            text = _("KoCloud cloud sync is not configured yet. Set it up in Tools → KoCloud."),
+            timeout = 3,
+        })
+        return
+    end
+    if Sync.isBusy() then
+        UIManager:show(InfoMessage:new{ text = _("KoCloud: a sync is already running."), timeout = 2 })
+        return
+    end
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dlg
+    dlg = ButtonDialog:new{
+        title = channel == "progress" and _("Sync reading progress") or _("Sync annotations"),
+        buttons = {{
+            {
+                text = _("Sync current book"),
+                callback = function()
+                    UIManager:close(dlg)
+                    self:dispatcherSync(channel, "book")
+                end,
+            },
+            {
+                text = _("Sync all books"),
+                callback = function()
+                    UIManager:close(dlg)
+                    self:dispatcherSync(channel, "all")
+                end,
+            },
+        }},
+    }
+    UIManager:show(dlg)
 end
 
 -- Shared menu item: current cloud account (tap to manage), per channel.

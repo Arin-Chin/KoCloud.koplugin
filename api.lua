@@ -535,6 +535,23 @@ function Api.handleRequest(server, reqinfo, path, full_uri)
         return server:sendResponse(reqinfo, 200, CTYPE.JSON, JSON.encode({ ok = started, running = started }))
     end
 
+    -- One-tap sync: run the device-side quick-sync preset (web has no reader
+    -- instance, so "current" falls back to the most recently opened book).
+    if path == "/api/cloud/quick" then
+        if reqinfo.method ~= "POST" then
+            return server:sendResponse(reqinfo, 405, CTYPE.JSON, '{"ok":false,"error":"Only POST supported"}')
+        end
+        if Sync.isBusy() then
+            return server:sendResponse(reqinfo, 200, CTYPE.JSON, '{"ok":false,"busy":true,"error":"sync already running"}')
+        end
+        local plan = Sync.quickPlan(nil)
+        if #plan == 0 then
+            return server:sendResponse(reqinfo, 200, CTYPE.JSON, '{"ok":false,"error":"nothing to sync"}')
+        end
+        local started = Sync.runQuickPlan(plan)
+        return server:sendResponse(reqinfo, 200, CTYPE.JSON, JSON.encode({ ok = started, running = started }))
+    end
+
     if path == "/api/cloud/covers/backup" or path == "/api/cloud/covers/restore" then
         if reqinfo.method ~= "POST" then
             return server:sendResponse(reqinfo, 405, CTYPE.JSON, '{"ok":false,"error":"Only POST supported"}')

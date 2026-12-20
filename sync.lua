@@ -34,6 +34,7 @@ local Sync = {}
 
 Sync.SETTINGS_KEY = "highlight_sync" -- annotations channel (legacy key)
 Sync.PROGRESS_KEY = "kocloud_progress" -- progress channel
+Sync.QUICK_KEY = "kocloud_quick_sync" -- one-tap sync preset
 
 Sync.default_settings = {
     is_enabled = true,
@@ -48,6 +49,36 @@ Sync.progress_defaults = {
     auto = { open = false, close = false, resume = false },
     conflict = "later", -- "later" | "earlier"
 }
+
+-- One-tap sync preset: which channels run and each channel's scope
+-- ("current" = most recently opened / open book, "all" = every book).
+Sync.quick_defaults = {
+    annotations = { enabled = true, scope = "current" },
+    progress = { enabled = true, scope = "current" },
+}
+
+function Sync.getQuickSettings()
+    local q = G_reader_settings:readSetting(Sync.QUICK_KEY)
+    if type(q) ~= "table" then
+        q = {}
+        for k, v in pairs(Sync.quick_defaults) do
+            q[k] = { enabled = v.enabled, scope = v.scope }
+        end
+    end
+    for _, ch in ipairs({ "annotations", "progress" }) do
+        if type(q[ch]) ~= "table" then
+            q[ch] = { enabled = Sync.quick_defaults[ch].enabled, scope = Sync.quick_defaults[ch].scope }
+        end
+        if q[ch].scope ~= "current" and q[ch].scope ~= "all" then
+            q[ch].scope = "current"
+        end
+    end
+    return q
+end
+
+function Sync.saveQuickSettings(q)
+    G_reader_settings:saveSetting(Sync.QUICK_KEY, q)
+end
 
 function Sync.available()
     return sync_ok and SyncService ~= nil and json_ok and rapidjson ~= nil
@@ -706,6 +737,65 @@ end
 -- Progress channel syncs the same book set.
 function Sync.progressSyncableBooks()
     return books_with_metadata()
+end
+
+-- Most recently opened book (by last_open_ts). Used as the "current book"
+-- fallback when no reader document is open.
+function Sync.latestBook()
+    local best, best_ts = nil, -1
+    for _, b in ipairs(DataLoader:getBooks() or {}) do
+        local ts = tonumber(b.last_open_ts) or 0
+        if ts > best_ts then
+            best_ts = ts
+            best = b
+        end
+    end
+    return best
+end
+
+-- Build the ordered quick-sync job plan from the preset.
+-- live_channels: set of channels the caller runs live (open reader); those
+-- are skipped here so they do not double-run. Each plan item is
+-- { channel, books } where books==nil means "all books".
+function Sync.quickPlan(live_channels)
+    local q = Sync.getQuickSettings()
+    local plan = {}
+    local function add(channel, scope)
+        local configured = channel == "progress" and Sync.isProgressConfigured() or Sync.isConfigured()
+        if not configured then return end
+        if scope == "current" then
+            if not (live_channels and live_channels[channel]) then
+                local book = Sync.latestBook()
+                if book then table.insert(plan, { channel = channel, books = { book } }) end
+            end
+        else
+            table.insert(plan, { channel = channel, books = nil })
+        end
+    end
+    if q.annotations.enabled then add("annotations", q.annotations.scope) end
+    if q.progress.enabled then add("progress", q.progress.scope) end
+    return plan
+end
+
+-- Serial runner: executes a quick plan one job at a time, waiting for the
+-- previous job to clear the busy flag before starting the next.
+function Sync.runQuickPlan(plan)
+    if not plan or #plan == 0 then return false end
+    if Sync.isBusy() then return false end
+    local idx = 0
+    local function runNext()
+        if Sync.isBusy() then
+            UIManager:scheduleIn(0.5, runNext)
+            return
+        end
+        idx = idx + 1
+        if idx > #plan then return end
+        local t = plan[idx]
+        Sync.startJob(t.channel, true, t.books)
+        UIManager:scheduleIn(0.5, runNext)
+    end
+    runNext()
+    return true
 end
 
 -- Start a job stepping through books on the UI loop (per-channel runner).
