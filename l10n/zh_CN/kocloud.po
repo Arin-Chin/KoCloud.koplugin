@@ -293,7 +293,3 @@ msgid "About"
 msgstr "关于"
 
 #: main.lua
-
-#: main.lua
-msgid "Dashboard info"
-msgstr "仪表盘信息"

@@ -88,83 +88,6 @@ local KoCloud = WidgetContainer:extend{
     is_doc_only = false,
 }
 
--- Card widget showing the dashboard server status plus its QR code.
--- Mirrors ui/widget/qrmessage.lua's tap-to-close behaviour, with an extra
--- status line above the QR image.
-local InputContainer = require("ui/widget/container/inputcontainer")
-local DashboardInfoWidget = InputContainer:extend{
-    info = nil,
-    qr_text = nil,
-}
-
-function DashboardInfoWidget:init()
-    local FrameContainer = require("ui/widget/container/framecontainer")
-    local CenterContainer = require("ui/widget/container/centercontainer")
-    local VerticalGroup = require("ui/widget/verticalgroup")
-    local VerticalSpan = require("ui/widget/verticalspan")
-    local TextWidget = require("ui/widget/textwidget")
-    local QRWidget = require("ui/widget/qrwidget")
-    local Geom = require("ui/geometry")
-    local GestureRange = require("ui/gesturerange")
-    local Screen = require("device").screen
-    local Device = require("device")
-    local Font = require("ui/font")
-    local Blitbuffer = require("ffi/blitbuffer")
-    local Size = require("ui/size")
-    local Input = require("device/input")
-
-    if Device:hasKeys() then
-        self.key_events.AnyKeyPressed = { { Input.group.Any } }
-    end
-    if Device:isTouchDevice() then
-        self.ges_events.TapClose = {
-            GestureRange:new{
-                ges = "tap",
-                range = Geom:new{
-                    x = 0, y = 0,
-                    w = Screen:getWidth(),
-                    h = Screen:getHeight(),
-                }
-            }
-        }
-    end
-
-    local padding = Size.padding.fullscreen
-    local qr_size = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 0.35)
-
-    local group = VerticalGroup:new{ align = "center" }
-    table.insert(group, TextWidget:new{
-        text = self.info or "",
-        face = Font:getFace("infofont"),
-    })
-    if self.qr_text then
-        table.insert(group, VerticalSpan:new{ width = padding })
-        table.insert(group, QRWidget:new{
-            text = self.qr_text,
-            width = qr_size,
-            height = qr_size,
-        })
-    end
-
-    local frame = FrameContainer:new{
-        background = Blitbuffer.COLOR_WHITE,
-        padding = padding,
-        group,
-    }
-    self[1] = CenterContainer:new{
-        dimen = Screen:getSize(),
-        frame,
-    }
-end
-
-function DashboardInfoWidget:onTapClose()
-    UIManager:close(self)
-end
-
-function DashboardInfoWidget:onAnyKeyPressed()
-    UIManager:close(self)
-end
-
 local HTTP_RESPONSE_CODE = {
     [200] = "OK",
     [302] = "Found",
@@ -408,21 +331,6 @@ function KoCloud:dashboardStatusText()
     return T(_("Dashboard server: listening on port %1"), self.port)
 end
 
--- Combined dashboard info card: status line + QR code (when reachable).
-function KoCloud:showDashboardInfo()
-    local qr_text = nil
-    if self:isRunning() then
-        local ip = self:getIP()
-        if ip then
-            qr_text = T("http://%1:%2", ip, self.port)
-        end
-    end
-    UIManager:show(DashboardInfoWidget:new{
-        info = self:dashboardStatusText(),
-        qr_text = qr_text,
-    })
-end
-
 function KoCloud:portDialog(touchmenu_instance)
     local InputDialog = require("ui/widget/inputdialog")
     local InfoMessage = require("ui/widget/infomessage")
@@ -481,9 +389,22 @@ function KoCloud:addToMainMenu(menu_items)
                 end,
             },
             {
-                text = _("Dashboard info"),
+                text_func = function()
+                    if self:isRunning() then
+                        return _("Show QR code")
+                    end
+                    return _("Show QR code (starts server)")
+                end,
                 keep_menu_open = true,
-                callback = function() self:showDashboardInfo() end,
+                callback = function(touchmenu_instance)
+                    self:showQRCode()
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                end,
+            },
+            {
+                text_func = function() return self:dashboardStatusText() end,
+                enabled_func = function() return false end,
+                separator = true,
             },
             {
                 text = _("One-tap sync"),
