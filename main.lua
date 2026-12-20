@@ -204,7 +204,14 @@ function KoCloud:dispatcherSync(channel, mode)
             })
             return
         end
-        self:syncCurrentBook(channel, true)
+        local ok = self:syncCurrentBook(channel, true)
+        if ok then
+            local Notification = require("ui/widget/notification")
+            UIManager:show(Notification:new{
+                text = _("KoCloud: current book synced."),
+                timeout = 2,
+            })
+        end
     else
         Sync.startJob(channel, false)
     end
@@ -833,7 +840,7 @@ function KoCloud:syncCurrentBook(channel, reload)
             local ok_xp, xp = pcall(sync_ui.document.getXPointer, sync_ui.document)
             if ok_xp and type(xp) == "string" and xp ~= "" then live_xp = xp end
         end
-        Sync.syncBookProgress(self.document.file, {
+        local ok_p = Sync.syncBookProgress(self.document.file, {
             silent = false,
             sidecar_dir = sidecar_dir,
             live_xp = live_xp,
@@ -864,10 +871,10 @@ function KoCloud:syncCurrentBook(channel, reload)
                 return true
             end,
         })
-        return
+        return ok_p
     end
-    if not ui.annotation then return end
-    Sync.syncBook(self.document.file, ui.annotation.annotations, {
+    if not ui.annotation then return nil end
+    local ok_a = Sync.syncBook(self.document.file, ui.annotation.annotations, {
         silent = false,
         sidecar_dir = sidecar_dir,
         apply_live = function(merged)
@@ -882,6 +889,7 @@ function KoCloud:syncCurrentBook(channel, reload)
             return true
         end,
     })
+    return ok_a
 end
 
 -- Reader-context events: dispatch each configured channel per its own auto
