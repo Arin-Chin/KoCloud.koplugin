@@ -24,8 +24,41 @@ local UIManager = require("ui/uimanager")
 local DocSettings = require("docsettings")
 local DataLoader = require("dataloader")
 
+-- Core SyncService.sync shows a "Successfully synchronized." Notification on every
+-- successful call regardless of its is_silent flag (only the failure message is
+-- guarded). In batch mode that popped one toast per book, repainting the e-ink
+-- screen over and over. Swallow toasts for the duration of a silent sync call.
+local function with_toasts_suppressed(fn)
+    local orig_show = UIManager.show
+    UIManager.show = function(self, widget, ...)
+        -- Toast-like widgets (Notification/InfoMessage) carry text + timeout
+        -- and no buttons; real dialogs are left untouched.
+        if type(widget) == "table" and widget.text ~= nil and widget.timeout ~= nil
+            and widget.buttons == nil then
+            return
+        end
+        return orig_show(self, widget, ...)
+    end
+    local ok, err = pcall(fn)
+    UIManager.show = orig_show
+    if not ok then error(err, 0) end
+end
+
+
 local sync_ok, SyncService = pcall(require, "frontend/apps/cloudstorage/syncservice")
 local json_ok, rapidjson = pcall(require, "rapidjson")
+
+-- Silent-aware wrapper around core SyncService.sync.
+local function sync_service_call(server, file, cb, silent)
+    if silent then
+        with_toasts_suppressed(function()
+            SyncService.sync(server, file, cb, silent)
+        end)
+    else
+        SyncService.sync(server, file, cb, silent)
+    end
+end
+
 if not sync_ok then
     logger.warn("KoCloud: cloudstorage syncservice unavailable")
 end
@@ -482,7 +515,7 @@ function Sync.syncBook(doc_path, live_annotations, opts)
 
     local ok_sync = false
     local ok, err = pcall(function()
-        SyncService.sync(server, carrier, function(local_path, cached_path, income_path)
+        sync_service_call(server, carrier, function(local_path, cached_path, income_path)
             local local_carrier, c1 = read_json_array(local_path)
             local cached = read_json_array(cached_path)
             local incoming = read_json_array(income_path)
@@ -630,7 +663,7 @@ function Sync.syncBookProgress(doc_path, opts)
 
     local ok_sync = false
     local perr = pcall(function()
-        SyncService.sync(server, carrier, function(local_path, cached_path, income_path)
+        sync_service_call(server, carrier, function(local_path, cached_path, income_path)
             local function read_payload(fpath)
                 local arr = read_json_array(fpath) -- corrupt remote/cached ~ absent
                 return arr and arr[1] or nil
@@ -967,7 +1000,7 @@ local function syncContainerFile(path, keep_local, silent)
     local server = Sync.getSettings().sync_server
     local ok = false
     local perr = pcall(function()
-        SyncService.sync(server, path, function(local_path, cached_path, income_path)
+        sync_service_call(server, path, function(local_path, cached_path, income_path)
             if not keep_local then
                 local income = io.open(income_path, "rb")
                 if income then
