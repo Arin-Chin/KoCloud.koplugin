@@ -287,3 +287,9 @@ msgstr "同步所有书籍"
 #: main.lua
 msgid "KoCloud: one-tap sync has nothing to do. Check its settings."
 msgstr "KoCloud：一键同步没有可执行项，请检查其设置。"
+
+#: main.lua
+msgid "About"
+msgstr "关于"
+
+#: main.lua

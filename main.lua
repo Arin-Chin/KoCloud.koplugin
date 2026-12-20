@@ -421,6 +421,7 @@ function KoCloud:addToMainMenu(menu_items)
             {
                 text = _("Sync reading progress"),
                 keep_menu_open = true,
+                separator = true,
                 callback = function(touchmenu_instance)
                     self:syncWithChoice(touchmenu_instance, "progress")
                 end,
@@ -431,18 +432,47 @@ function KoCloud:addToMainMenu(menu_items)
                 sub_item_table = self:settingsSubmenu(),
             },
             {
-                text_func = function()
-                    return T(_("Version: KoCloud v%1"), KOClOUD_VERSION)
-                end,
-                enabled_func = function() return false end,
+                text = _("About"),
+                keep_menu_open = true,
+                callback = function() self:showAbout() end,
             },
         },
     }
 end
 
+-- About card: version + project URL, opened from the main menu.
+function KoCloud:showAbout()
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dlg
+    dlg = ButtonDialog:new{
+        title = "KoCloud",
+        title_align = "center",
+        buttons = {{
+            {
+                text = T(_("Version: KoCloud v%1"), KOClOUD_VERSION),
+                enabled = false,
+            },
+            {
+                text = "https://github.com/Arin-Chin/KoCloud.koplugin",
+                enabled = false,
+            },
+            {
+                text = _("Close"),
+                callback = function() UIManager:close(dlg) end,
+            },
+        }},
+    }
+    UIManager:show(dlg)
+end
+
 -- "Settings" submenu, rebuilt per open so checked states stay fresh.
 function KoCloud:settingsSubmenu()
     return {
+        {
+            text_func = function() return T(_("Dashboard port: %1"), self.port) end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance) self:portDialog(touchmenu_instance) end,
+        },
         {
             text = _("One-tap sync settings"),
             keep_menu_open = true,
@@ -489,11 +519,6 @@ function KoCloud:settingsSubmenu()
                 self:autoToggleItem("progress", "close", _("Auto-sync progress on book close")),
                 self:autoToggleItem("progress", "resume", _("Auto-sync progress on resume")),
             },
-        },
-        {
-            text_func = function() return T(_("Dashboard port: %1"), self.port) end,
-            keep_menu_open = true,
-            callback = function(touchmenu_instance) self:portDialog(touchmenu_instance) end,
         },
     }
 end
